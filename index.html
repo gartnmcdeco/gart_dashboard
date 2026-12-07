@@ -318,7 +318,7 @@ input.fs:focus{border-color:var(--green);background:var(--surface2)}
       <button class="tab-btn" onclick="switchTab('bss',this)">🌎 Brazil Sales</button>
     </div>
     <div class="topbar-right">
-      <div class="sync-pill"><div class="sync-dot"></div><span id="tb-update">Atualizado: 07/12/2026 13:15</span></div>
+      <div class="sync-pill"><div class="sync-dot"></div><span id="tb-update">Atualizado: 07/12/2026 14:29</span></div>
       <button class="topbar-logout" onclick="doLogout()">Sair</button>
     </div>
   </div>
@@ -1667,6 +1667,30 @@ function aplicarCadastroHierarquia(){
   corrige(PROD,    'Supervisor', 'Vendedor');
   corrige(NOTAS,   'Supervisor', 'Vendedor');
   corrige(CLI,     'Supervisor', 'Vendedor');
+}
+
+// Base de clientes para os TOP 10 / roscas: parte do PROD (que inclui devolucoes
+// e estornos, valores negativos) e mantem as marcas Novo/Ativo vindas do CLI.
+// Assim o valor do TOP 10 fecha com o Relatorio de Clientes e com o detalhe por filial.
+let CLI_NET = [];
+function buildCliNet(){
+  const flag = new Map();
+  CLI.forEach(r=>{
+    const k = r.Cliente+'|'+r.Ano+'|'+r.Mes;
+    const o = flag.get(k) || {n:0,a:0};
+    if(r.is_novo)  o.n = 1;
+    if(r.is_ativo) o.a = 1;
+    flag.set(k,o);
+  });
+  CLI_NET = PROD.map(r=>{
+    const o = flag.get(r.Cliente+'|'+r.Ano+'|'+r.Mes) || {n:0,a:0};
+    return {
+      Ano:r.Ano, Mes:r.Mes, Trimestre:r.Trimestre,
+      'Canal de Vendas':r.Canal, Gerente:r.Gerente, Supervisor:r.Supervisor,
+      Vendedor:r.Vendedor, Estado:r.Estado, Cliente:r.Cliente,
+      'Nome Cliente':r.NomeCli, Fat:r.Fat, is_novo:o.n, is_ativo:o.a
+    };
+  });
 }
 
 // ============================================================
@@ -3089,8 +3113,8 @@ function renderTop10(f){
   const curAno = f.ano||2026;
   const prevAno= curAno-1;
   const fRev = {...f, canal:'REVENDA'};
-  const curRows = filterCli(CLI, fRev);
-  const prevRows= filterCli(CLI, fRev, prevAno);
+  const curRows = filterCli(CLI_NET, fRev);
+  const prevRows= filterCli(CLI_NET, fRev, prevAno);
   const fatCur={}, nameCur={}, isNovoCur={}, fatPrev={};
   curRows.forEach(r=>{
     fatCur[r.Cliente]=(fatCur[r.Cliente]||0)+r.Fat;
@@ -3109,7 +3133,7 @@ function renderTop10Prev(f){
   const prevAno = curAno-1;
   // TOP 10 do canal REVENDA do ano anterior
   const fPrev = {...f, ano:prevAno, canal:'REVENDA'};
-  const prevRows = filterCli(CLI, fPrev);
+  const prevRows = filterCli(CLI_NET, fPrev);
   const fatPrevMap={}, namePrevMap={};
   prevRows.forEach(r=>{
     fatPrevMap[r.Cliente]=(fatPrevMap[r.Cliente]||0)+r.Fat;
@@ -3118,7 +3142,7 @@ function renderTop10Prev(f){
   const top10prev = Object.entries(fatPrevMap).sort((a,b)=>b[1]-a[1]).slice(0,10);
   // Fat atual desses clientes
   const fCur = {...f, ano:curAno, canal:'REVENDA'};
-  const curRows = filterCli(CLI, fCur);
+  const curRows = filterCli(CLI_NET, fCur);
   const fatCurMap={};
   curRows.forEach(r=>{ fatCurMap[r.Cliente]=(fatCurMap[r.Cliente]||0)+r.Fat; });
   const isNovoCur={};
@@ -3174,7 +3198,7 @@ let chartRoscaPrevCanal = null;
 function renderRoscaTop10(f){
   const curAno = f.ano||2026;
   const fRev = {...f, canal:'REVENDA'};
-  const curRows = filterCli(CLI, fRev);
+  const curRows = filterCli(CLI_NET, fRev);
   const fatCur = {};
   curRows.forEach(r=>{ fatCur[r.Cliente]=(fatCur[r.Cliente]||0)+r.Fat; });
   const top10Entries = Object.entries(fatCur).sort((a,b)=>b[1]-a[1]).slice(0,10);
@@ -3195,7 +3219,7 @@ function renderRoscaTop10Prev(f){
   const curAno  = f.ano||2026;
   const prevAno = curAno-1;
   const fPrev = {...f, ano:prevAno, canal:'REVENDA'};
-  const prevRows = filterCli(CLI, fPrev);
+  const prevRows = filterCli(CLI_NET, fPrev);
   const fatPrev = {};
   prevRows.forEach(r=>{ fatPrev[r.Cliente]=(fatPrev[r.Cliente]||0)+r.Fat; });
   const top10Entries = Object.entries(fatPrev).sort((a,b)=>b[1]-a[1]).slice(0,10);
@@ -3733,6 +3757,7 @@ function clearFilters(){
 // ============================================================
 function initDashboard(){
   aplicarCadastroHierarquia();
+  buildCliNet();
   buildVendList();
   buildProdList();
   populateFilters();
