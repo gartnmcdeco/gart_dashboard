@@ -318,7 +318,7 @@ input.fs:focus{border-color:var(--green);background:var(--surface2)}
       <button class="tab-btn" onclick="switchTab('bss',this)">🌎 Brazil Sales</button>
     </div>
     <div class="topbar-right">
-      <div class="sync-pill"><div class="sync-dot"></div><span id="tb-update">Atualizado: 09/12/2026 08:15</span></div>
+      <div class="sync-pill"><div class="sync-dot"></div><span id="tb-update">Atualizado: 09/12/2026 10:46</span></div>
       <button class="topbar-logout" onclick="doLogout()">Sair</button>
     </div>
   </div>
@@ -2301,6 +2301,13 @@ function renderKPIs(f){
     ? `<span class="kpi-badge ${metaVsFatP>=0?'badge-y':'badge-r'}">${metaVsFatP>=0?'▲':'▼'} ${Math.abs(metaVsFatP).toFixed(1)}% vs fat. ${(f.ano||2026)-1}</span>`
     : '';
 
+  // Fat + Cart. Faturavel comparado com o valor do cartao "Periodo Anterior"
+  const prevAnoKpi = (f.ano||2026)-1;
+  const projDelta  = fatP>0 ? (((fat+cartFat)-fatP)/fatP*100) : null;
+  const projBadge  = projDelta!==null
+    ? `<span class="kpi-badge ${projDelta>=0?'badge-g':'badge-r'}" style="margin-top:6px;display:inline-block" title="Fat + Cart. Faturável: ${fmtBR(fat+cartFat)} · Período anterior (${prevAnoKpi}): ${fmtBR(fatP)}">${arrow(projDelta)} ${sign(projDelta)}${projDelta.toFixed(1)}% vs ${prevAnoKpi}</span>`
+    : '';
+
   const dbadge = delta!==null
     ? `<span class="kpi-badge ${delta>=0?'badge-g':'badge-r'}">${arrow(delta)} ${sign(delta)}${delta.toFixed(1)}% vs ${(f.ano||2026)-1}</span>`
     : '';
@@ -2323,6 +2330,7 @@ function renderKPIs(f){
       <div class="kpi-value">${fmtBR(fat+cartFat)}</div>
       ${meta>0?`<div class="pbar"><div class="pbar-fill ${pctAt>=80?'pbar-g':pctAt>=60?'pbar-y':'pbar-r'}" style="width:${Math.min(pctAt,100)}%"></div></div>`:''}
       <div class="kpi-sub" style="margin-top:6px">${meta>0?pctFmt(pctAt)+' da meta':''}</div>
+      ${projBadge}
     </div>
     <div class="kpi ${meta>0?(gap<=0?'g':'r'):'b'}">
       <div class="kpi-label">GAP para Meta</div>
