@@ -318,7 +318,7 @@ input.fs:focus{border-color:var(--green);background:var(--surface2)}
       <button class="tab-btn" onclick="switchTab('bss',this)">🌎 Brazil Sales</button>
     </div>
     <div class="topbar-right">
-      <div class="sync-pill"><div class="sync-dot"></div><span id="tb-update">Atualizado: 16/12/2026 08:15</span></div>
+      <div class="sync-pill"><div class="sync-dot"></div><span id="tb-update">Atualizado: 16/12/2026 12:03</span></div>
       <button class="topbar-logout" onclick="doLogout()">Sair</button>
     </div>
   </div>
@@ -684,11 +684,14 @@ input.fs:focus{border-color:var(--green);background:var(--surface2)}
               <th></th>
               <th></th>
               <th style="padding:4px 6px">
-                <select id="cf-entrega" onchange="renderCartTab()"
-                  style="width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);
-                         color:var(--text);padding:5px 4px;border-radius:5px;font-size:11px;outline:none">
-                  <option value="">Todas</option>
-                </select>
+                <div class="multisel" id="cf-entrega-wrap" style="display:block">
+                  <button type="button" id="cf-entrega-btn" onclick="toggleCartEntregaDropdown(event)"
+                    style="width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);
+                           color:var(--text);padding:5px 4px;border-radius:5px;font-size:11px;outline:none;
+                           text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Todas</button>
+                  <div class="multisel-panel" id="cf-entrega-panel"
+                    style="position:fixed;top:0;left:0;min-width:130px;max-height:300px;overflow-y:auto;text-transform:none;letter-spacing:normal;font-weight:400"></div>
+                </div>
               </th>
               <th style="padding:4px 6px">
                 <select id="cf-status" onchange="renderCartTab()"
@@ -1482,15 +1485,21 @@ function renderCartTab(){
       entregasMap.set(key, MESES_ABR[r.EntregaMes]+'/'+r.EntregaAno);
     }
   });
-  const entregaEl = document.getElementById('cf-entrega');
-  if(entregaEl){
-    const atual = entregaEl.value;
-    const chaves = [...entregasMap.keys()].sort();
-    let html = '<option value="">Todas</option>';
-    chaves.forEach(k=> html += `<option value="${k}">${entregasMap.get(k)}</option>`);
-    entregaEl.innerHTML = html;
-    if(chaves.includes(atual)) entregaEl.value = atual;
+  // Entrega: multipla escolha (checkboxes). Mantem so as selecoes ainda validas.
+  const chavesEnt = [...entregasMap.keys()].sort();
+  cartEntregaSel = cartEntregaSel.filter(k=>chavesEnt.includes(k));
+  const entPanel = document.getElementById('cf-entrega-panel');
+  if(entPanel){
+    const assinatura = chavesEnt.join('|');
+    if(entPanel.dataset.sig !== assinatura){   // so reconstroi se as opcoes mudaram
+      entPanel.dataset.sig = assinatura;
+      entPanel.innerHTML = chavesEnt.map(k=>
+        `<label><input type="checkbox" value="${k}" onchange="onCartEntregaCheck()"> ${entregasMap.get(k)}</label>`
+      ).join('') + `<div class="multisel-actions"><button type="button" onclick="clearCartEntregaCheck()">Limpar</button></div>`;
+    }
+    entPanel.querySelectorAll('input[type=checkbox]').forEach(c=>{ c.checked = cartEntregaSel.includes(c.value); });
   }
+  updateCartEntregaLabel(entregasMap);
 
   // Status
   const statusEl = document.getElementById('cf-status');
@@ -1507,7 +1516,7 @@ function renderCartTab(){
   const fPedido  = (document.getElementById('cf-pedido')?.value||'').toLowerCase().trim();
   const fCliente = (document.getElementById('cf-cliente')?.value||'').toLowerCase().trim();
   const fProduto = (document.getElementById('cf-produto')?.value||'').toLowerCase().trim();
-  const fEntrega = document.getElementById('cf-entrega')?.value||'';
+  const fEntrega = cartEntregaSel;
   const fStatus  = document.getElementById('cf-status')?.value||'';
 
   if(fPedido)  rows = rows.filter(r=> String(r.Pedido||'').toLowerCase().includes(fPedido));
@@ -1516,8 +1525,8 @@ function renderCartTab(){
     (r.Produto||'').toLowerCase().includes(fProduto) ||
     (r.Descricao||'').toLowerCase().includes(fProduto)
   );
-  if(fEntrega) rows = rows.filter(r=>
-    r.EntregaAno+'-'+String(r.EntregaMes).padStart(2,'0') === fEntrega
+  if(fEntrega.length) rows = rows.filter(r=>
+    fEntrega.includes(r.EntregaAno+'-'+String(r.EntregaMes).padStart(2,'0'))
   );
   if(fStatus)  rows = rows.filter(r=> r.Status === fStatus);
 
@@ -1556,11 +1565,56 @@ function clearCartTabFilters(){
   ['cf-pedido','cf-cliente','cf-produto'].forEach(id=>{
     const el = document.getElementById(id); if(el) el.value='';
   });
-  ['cf-entrega','cf-status'].forEach(id=>{
+  ['cf-status'].forEach(id=>{
     const el = document.getElementById(id); if(el) el.value='';
   });
+  cartEntregaSel = [];
   renderCartTab();
 }
+
+// ---- Filtro Entrega (aba Carteira): multipla escolha ----
+let cartEntregaSel = [];   // chaves "AAAA-MM" selecionadas
+function toggleCartEntregaDropdown(ev){
+  ev.stopPropagation();
+  const panel = document.getElementById('cf-entrega-panel');
+  const btn   = document.getElementById('cf-entrega-btn');
+  if(!panel||!btn) return;
+  if(panel.classList.contains('open')){ panel.classList.remove('open'); return; }
+  const r = btn.getBoundingClientRect();     // painel fixo: nao e cortado pelo scroll da tabela
+  panel.style.top  = (r.bottom+4)+'px';
+  panel.style.left = r.left+'px';
+  panel.classList.add('open');
+  const pr = panel.getBoundingClientRect();
+  if(pr.right > window.innerWidth-8) panel.style.left = Math.max(8, window.innerWidth-pr.width-8)+'px';
+}
+function onCartEntregaCheck(){
+  cartEntregaSel = Array.from(document.querySelectorAll('#cf-entrega-panel input[type=checkbox]'))
+    .filter(c=>c.checked).map(c=>c.value);
+  renderCartTab();
+}
+function clearCartEntregaCheck(){
+  cartEntregaSel = [];
+  renderCartTab();
+}
+function updateCartEntregaLabel(map){
+  const btn = document.getElementById('cf-entrega-btn');
+  if(!btn) return;
+  const n = cartEntregaSel.length;
+  const MA = ['','Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  const nome = k=>{ const [a,m]=k.split('-'); return MA[parseInt(m)]+'/'+a; };
+  btn.textContent = n===0 ? 'Todas' : n===1 ? nome(cartEntregaSel[0]) : n+' meses';
+  btn.title = n ? cartEntregaSel.map(nome).join(', ') : '';
+}
+document.addEventListener('click', e=>{
+  const panel = document.getElementById('cf-entrega-panel');
+  const wrap  = document.getElementById('cf-entrega-wrap');
+  if(panel && panel.classList.contains('open') && wrap && !wrap.contains(e.target)) panel.classList.remove('open');
+});
+// painel fixo: fecha ao rolar a pagina/tabela (evita ficar solto da coluna)
+document.addEventListener('scroll', e=>{
+  const panel = document.getElementById('cf-entrega-panel');
+  if(panel && panel.classList.contains('open') && !panel.contains(e.target)) panel.classList.remove('open');
+}, true);
 
 function renderEstoqueTab(){
   const search = (document.getElementById('est-search')?.value||'').toLowerCase();
